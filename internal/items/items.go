@@ -42,12 +42,6 @@ func (i *Items) BuildDocumentsTab() fyne.CanvasObject {
 			o.(*widget.Label).Bind(item.(binding.String))
 		})
 
-	list.OnSelected = func(id widget.ListItemID) {
-		if name, ok := i.vm.ItemAt(id); ok {
-			i.ViewItem(name)
-		}
-	}
-
 	refresh := widget.NewButtonWithIcon("Refresh", theme.ViewRefreshIcon(), i.vm.Refresh)
 	header := container.NewBorder(nil, nil, search, refresh)
 
@@ -93,12 +87,21 @@ func (i *Items) BuildDocumentsTab() fyne.CanvasObject {
 	i.vm.List.AddListener(binding.NewDataListener(updateState))
 	updateState()
 
+	listArea := container.NewBorder(header, nil, nil, nil, body)
+
+	detail := container.NewStack(widget.NewLabel("Select a document to view"))
+
+	list.OnSelected = func(id widget.ListItemID) {
+		if name, ok := i.vm.ItemAt(id); ok {
+			detail.Objects[0] = record.Detail(i.client, name)
+			detail.Refresh()
+		}
+	}
+
+	split := container.NewHSplit(listArea, detail)
+	split.SetOffset(0.35)
+
 	i.vm.Refresh()
 
-	return container.NewBorder(header, nil, nil, nil, body)
-}
-
-// ViewItem opens the windows for a processed item.
-func (i *Items) ViewItem(name string) {
-	record.View(i.app, i.client, name)
+	return split
 }
