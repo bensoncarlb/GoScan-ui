@@ -125,8 +125,8 @@ func (e *Editor) Show(uri fyne.URI, onSaved func()) {
 		},
 		func(id widget.ListItemID, o fyne.CanvasObject) {
 			border := o.(*fyne.Container)
-			entry := border.Objects[4].(*widget.Entry)
-			del := border.Objects[3].(*widget.Button)
+			entry := border.Objects[0].(*widget.Entry)
+			del := border.Objects[1].(*widget.Button)
 
 			entry.SetText(regions[id].name)
 			entry.OnChanged = func(s string) {
