@@ -6,26 +6,38 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/data/binding"
+	fynedialog "fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/bensoncarlb/GoScan-ui/internal/client"
+	"github.com/bensoncarlb/GoScan-ui/internal/editor"
 	"github.com/bensoncarlb/GoScan-ui/internal/helpers/dialog"
-	"github.com/bensoncarlb/GoScan-ui/internal/helpers/document"
+	"github.com/bensoncarlb/GoScan-ui/internal/notify"
 	"github.com/bensoncarlb/GoScan-ui/internal/viewmodel"
 )
 
 // Manager builds and controls the Document Type management UI.
 type Manager struct {
-	app    fyne.App
-	client client.GoScanClient
-	parent fyne.Window
-	vm     *viewmodel.Types
+	app     fyne.App
+	client  client.GoScanClient
+	parent  fyne.Window
+	toaster *notify.Toaster
+	editor  *editor.Editor
+	vm      *viewmodel.Types
 }
 
 // New returns a Manager bound to the given app, API client, and parent window.
-func New(app fyne.App, c client.GoScanClient, parent fyne.Window) *Manager {
-	return &Manager{app: app, client: c, parent: parent, vm: viewmodel.NewTypes(c)}
+func New(app fyne.App, c client.GoScanClient, parent fyne.Window, toaster *notify.Toaster) *Manager {
+	return &Manager{
+		app:     app,
+		client:  c,
+		parent:  parent,
+		toaster: toaster,
+		editor:  editor.New(app, c, parent, toaster),
+		vm:      viewmodel.NewTypes(c),
+	}
 }
 
 // Refresh reloads the Document Type list.
@@ -60,8 +72,9 @@ func (m *Manager) BuildTypesTab() fyne.CanvasObject {
 		})
 	}
 
+	add := widget.NewButtonWithIcon("Add Type", theme.ContentAddIcon(), m.addType)
 	refresh := widget.NewButtonWithIcon("Refresh", theme.ViewRefreshIcon(), m.vm.Refresh)
-	header := container.NewBorder(nil, nil, search, refresh)
+	header := container.NewBorder(nil, nil, search, container.NewHBox(add, refresh))
 
 	loading := widget.NewProgressBarInfinite()
 	errorLabel := widget.NewLabel("")
@@ -110,13 +123,27 @@ func (m *Manager) BuildTypesTab() fyne.CanvasObject {
 	return container.NewBorder(header, nil, nil, nil, body)
 }
 
-// AddDocumentTypeWindow opens the window for configuring a new Document Type
-// from a dropped image.
-func (m *Manager) AddDocumentTypeWindow(uris []fyne.URI) {
+// AddDocumentType opens the editor for a dropped image.
+func (m *Manager) AddDocumentType(uris []fyne.URI) {
 	if len(uris) == 0 {
 		return
 	}
+	m.editor.Show(uris[0], m.vm.Refresh)
+}
 
-	doc := document.New(m.app, m.client)
-	doc.Show(uris[0])
+func (m *Manager) addType() {
+	fd := fynedialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+		if err != nil {
+			m.toaster.Show("Failed to open file: " + err.Error())
+			return
+		}
+		if reader == nil {
+			return
+		}
+		uri := reader.URI()
+		reader.Close()
+		m.editor.Show(uri, m.vm.Refresh)
+	}, m.parent)
+	fd.SetFilter(storage.NewExtensionFileFilter([]string{".png"}))
+	fd.Show()
 }

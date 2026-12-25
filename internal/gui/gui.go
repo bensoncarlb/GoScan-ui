@@ -42,7 +42,7 @@ func (a *App) Run() {
 	a.toaster = notify.NewToaster(a.win)
 	a.statusVM = viewmodel.NewStatus(a.client)
 
-	manager := manage.New(a.app, a.client, a.win)
+	manager := manage.New(a.app, a.client, a.win, a.toaster)
 	itemsUI := items.New(a.app, a.client)
 
 	panes := []fyne.CanvasObject{
@@ -85,7 +85,7 @@ func (a *App) Run() {
 	root := container.NewBorder(toolbar, statusBar, sidebar, nil, content)
 
 	a.win.SetOnDropped(func(p fyne.Position, u []fyne.URI) {
-		manager.AddDocumentTypeWindow(u)
+		manager.AddDocumentType(u)
 	})
 	a.win.SetContent(root)
 	a.win.Resize(fyne.NewSize(1100, 700))
