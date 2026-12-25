@@ -258,6 +258,13 @@ func (e *Editor) Show(uri fyne.URI, onSaved func()) {
 
 	win.SetContent(container.NewHSplit(fieldPanel, canvasArea))
 	win.Resize(fyne.NewSize(1200, 800))
+
+	win.Canvas().SetOnTypedKey(func(e *fyne.KeyEvent) {
+		if e.Name == fyne.KeyDelete {
+			deleteSelected()
+		}
+	})
+
 	win.Show()
 }
 

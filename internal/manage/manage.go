@@ -68,11 +68,12 @@ func (m *Manager) BuildTypesTab() fyne.CanvasObject {
 				dialog.Error(m.parent, "Failed to delete: "+err.Error())
 				return
 			}
+			m.toaster.Show("Document type deleted")
 			m.vm.Refresh()
 		})
 	}
 
-	add := widget.NewButtonWithIcon("Add Type", theme.ContentAddIcon(), m.addType)
+	add := widget.NewButtonWithIcon("Add Type", theme.ContentAddIcon(), m.AddType)
 	refresh := widget.NewButtonWithIcon("Refresh", theme.ViewRefreshIcon(), m.vm.Refresh)
 	header := container.NewBorder(nil, nil, search, container.NewHBox(add, refresh))
 
@@ -131,7 +132,8 @@ func (m *Manager) AddDocumentType(uris []fyne.URI) {
 	m.editor.Show(uris[0], m.vm.Refresh)
 }
 
-func (m *Manager) addType() {
+// AddType opens a file picker to choose an image for a new Document Type.
+func (m *Manager) AddType() {
 	fd := fynedialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 		if err != nil {
 			m.toaster.Show("Failed to open file: " + err.Error())

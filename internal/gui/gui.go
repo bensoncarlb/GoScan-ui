@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/data/binding"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -88,7 +89,30 @@ func (a *App) Run() {
 		manager.AddDocumentType(u)
 	})
 	a.win.SetContent(root)
-	a.win.Resize(fyne.NewSize(1100, 700))
+
+	prefs := a.app.Preferences()
+	width := prefs.FloatWithFallback("window.width", 1100)
+	height := prefs.FloatWithFallback("window.height", 700)
+	a.win.Resize(fyne.NewSize(float32(width), float32(height)))
+
+	a.win.SetOnClosed(func() {
+		sz := a.win.Canvas().Size()
+		prefs.SetFloat("window.width", float64(sz.Width))
+		prefs.SetFloat("window.height", float64(sz.Height))
+	})
+
+	a.win.Canvas().AddShortcut(
+		&desktop.CustomShortcut{KeyName: fyne.KeyR, Modifier: fyne.KeyModifierControl},
+		func(shortcut fyne.Shortcut) {
+			if currentIdx < len(refreshFns) && refreshFns[currentIdx] != nil {
+				refreshFns[currentIdx]()
+			}
+		})
+	a.win.Canvas().AddShortcut(
+		&desktop.CustomShortcut{KeyName: fyne.KeyN, Modifier: fyne.KeyModifierControl},
+		func(shortcut fyne.Shortcut) {
+			manager.AddType()
+		})
 
 	a.statusVM.Refresh()
 	go a.pollStatus()
