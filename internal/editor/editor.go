@@ -24,6 +24,10 @@ type region struct {
 	rect image.Rectangle
 }
 
+// minRegionDisplaySize is the smallest region (in display pixels) that is
+// kept; anything smaller is treated as an accidental click and discarded.
+const minRegionDisplaySize float32 = 8
+
 // Editor builds and controls the Document Type add/edit window.
 type Editor struct {
 	app     fyne.App
@@ -109,16 +113,29 @@ func (e *Editor) Show(uri fyne.URI, onSaved func()) {
 		overlayContainer.Refresh()
 	}
 
+	var deleteRegion func(int)
+
 	regionList := widget.NewList(
 		func() int { return len(regions) },
-		func() fyne.CanvasObject { return widget.NewEntry() },
-		func(id widget.ListItemID, o fyne.CanvasObject) {
-			entry := o.(*widget.Entry)
-			entry.SetText(regions[id].name)
+		func() fyne.CanvasObject {
+			entry := widget.NewEntry()
 			entry.SetPlaceHolder("Field name")
+			del := widget.NewButtonWithIcon("", theme.DeleteIcon(), nil)
+			return container.NewBorder(nil, nil, nil, del, entry)
+		},
+		func(id widget.ListItemID, o fyne.CanvasObject) {
+			border := o.(*fyne.Container)
+			entry := border.Objects[4].(*widget.Entry)
+			del := border.Objects[3].(*widget.Button)
+
+			entry.SetText(regions[id].name)
 			entry.OnChanged = func(s string) {
 				regions[id].name = s
 				redraw()
+			}
+
+			del.OnTapped = func() {
+				deleteRegion(id)
 			}
 		})
 
@@ -171,6 +188,18 @@ func (e *Editor) Show(uri fyne.URI, onSaved func()) {
 			}
 		},
 		func(p fyne.Position) {
+			if dragging {
+				minPx := int(minRegionDisplaySize / scale)
+				if minPx < 1 {
+					minPx = 1
+				}
+				if regions[selected].rect.Dx() < minPx || regions[selected].rect.Dy() < minPx {
+					regions = append(regions[:selected], regions[selected+1:]...)
+					selected = -1
+					redraw()
+					regionList.Refresh()
+				}
+			}
 			dragging = false
 			moving = false
 		},
@@ -184,6 +213,21 @@ func (e *Editor) Show(uri fyne.URI, onSaved func()) {
 	snapshot := func() {
 		undoStack = append(undoStack, cloneRegions(regions))
 		redoStack = nil
+	}
+
+	deleteRegion = func(id int) {
+		if id < 0 || id >= len(regions) {
+			return
+		}
+		snapshot()
+		regions = append(regions[:id], regions[id+1:]...)
+		if selected == id {
+			selected = -1
+		} else if selected > id {
+			selected--
+		}
+		redraw()
+		regionList.Refresh()
 	}
 
 	undo := func() {
@@ -211,14 +255,7 @@ func (e *Editor) Show(uri fyne.URI, onSaved func()) {
 	}
 
 	deleteSelected := func() {
-		if selected < 0 || selected >= len(regions) {
-			return
-		}
-		snapshot()
-		regions = append(regions[:selected], regions[selected+1:]...)
-		selected = -1
-		redraw()
-		regionList.Refresh()
+		deleteRegion(selected)
 	}
 
 	submit := widget.NewButtonWithIcon("Submit", theme.ConfirmIcon(), func() {
