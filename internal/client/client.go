@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/bensoncarlb/GoScan/structs"
 )
@@ -40,8 +41,13 @@ type Client struct {
 func New(baseURL string) *Client {
 	return &Client{
 		baseURL: baseURL,
-		http:    &http.Client{},
+		http:    &http.Client{Timeout: 10 * time.Second},
 	}
+}
+
+// SetBaseURL updates the server base URL the client targets.
+func (c *Client) SetBaseURL(url string) {
+	c.baseURL = url
 }
 
 // Ping checks that the server's /ping endpoint is reachable.
