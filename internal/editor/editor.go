@@ -59,6 +59,56 @@ func (e *Editor) Show(uri fyne.URI, onSaved func()) {
 	ident := widget.NewEntry()
 	ident.SetPlaceHolder("Identifier")
 
+	canvasImg := canvas.NewImageFromImage(img)
+	canvasImg.FillMode = canvas.ImageFillOriginal
+	canvasImg.Resize(displaySize)
+	canvasImg.SetMinSize(displaySize)
+
+	overlayContainer := container.NewWithoutLayout()
+
+	redraw := func() {
+		objs := make([]fyne.CanvasObject, 0, len(regions)*3)
+		for i, r := range regions {
+			stroke := color.RGBA{R: 255, A: 255}
+			if i == selected {
+				stroke = color.RGBA{B: 255, A: 255}
+			}
+
+			rect := canvas.NewRectangle(color.Transparent)
+			rect.StrokeWidth = 1
+			rect.StrokeColor = stroke
+			rect.Resize(fyne.NewSize(
+				float32(r.rect.Dx())*scale,
+				float32(r.rect.Dy())*scale))
+			rect.Move(fyne.NewPos(
+				float32(r.rect.Min.X)*scale,
+				float32(r.rect.Min.Y)*scale))
+			objs = append(objs, rect)
+
+			if r.name != "" {
+				label := canvas.NewText(r.name, color.White)
+				label.TextSize = 12
+				label.TextStyle = fyne.TextStyle{Bold: true}
+
+				labelSize := label.MinSize()
+
+				bg := canvas.NewRectangle(color.RGBA{0, 0, 0, 180})
+				bg.Resize(fyne.NewSize(labelSize.Width+6, labelSize.Height+4))
+				bg.Move(fyne.NewPos(
+					float32(r.rect.Min.X)*scale,
+					float32(r.rect.Min.Y)*scale))
+				objs = append(objs, bg)
+
+				label.Move(fyne.NewPos(
+					float32(r.rect.Min.X)*scale+3,
+					float32(r.rect.Min.Y)*scale+2))
+				objs = append(objs, label)
+			}
+		}
+		overlayContainer.Objects = objs
+		overlayContainer.Refresh()
+	}
+
 	regionList := widget.NewList(
 		func() int { return len(regions) },
 		func() fyne.CanvasObject { return widget.NewEntry() },
@@ -68,37 +118,9 @@ func (e *Editor) Show(uri fyne.URI, onSaved func()) {
 			entry.SetPlaceHolder("Field name")
 			entry.OnChanged = func(s string) {
 				regions[id].name = s
+				redraw()
 			}
 		})
-
-	canvasImg := canvas.NewImageFromImage(img)
-	canvasImg.FillMode = canvas.ImageFillOriginal
-	canvasImg.Resize(displaySize)
-	canvasImg.SetMinSize(displaySize)
-
-	overlayContainer := container.NewWithoutLayout()
-
-	redraw := func() {
-		objs := make([]fyne.CanvasObject, 0, len(regions))
-		for i, r := range regions {
-			rect := canvas.NewRectangle(color.Transparent)
-			rect.StrokeWidth = 1
-			if i == selected {
-				rect.StrokeColor = color.RGBA{B: 255, A: 255}
-			} else {
-				rect.StrokeColor = color.RGBA{R: 255, A: 255}
-			}
-			rect.Resize(fyne.NewSize(
-				float32(r.rect.Dx())*scale,
-				float32(r.rect.Dy())*scale))
-			rect.Move(fyne.NewPos(
-				float32(r.rect.Min.X)*scale,
-				float32(r.rect.Min.Y)*scale))
-			objs = append(objs, rect)
-		}
-		overlayContainer.Objects = objs
-		overlayContainer.Refresh()
-	}
 
 	toImage := func(p fyne.Position) image.Point {
 		return image.Pt(int(p.X/scale), int(p.Y/scale))
