@@ -2,10 +2,13 @@
 package gui
 
 import (
-	"errors"
+	"image/color"
+	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/data/binding"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -13,60 +16,123 @@ import (
 	"github.com/bensoncarlb/GoScan-ui/internal/config"
 	"github.com/bensoncarlb/GoScan-ui/internal/items"
 	"github.com/bensoncarlb/GoScan-ui/internal/manage"
+	"github.com/bensoncarlb/GoScan-ui/internal/notify"
+	"github.com/bensoncarlb/GoScan-ui/internal/viewmodel"
 )
 
-// App coordinates the top-level window and tabs of the UI.
+// App coordinates the top-level window, navigation, and shared state.
 type App struct {
-	app    fyne.App
-	client client.GoScanClient
-	config config.Config
+	app     fyne.App
+	client  *client.Client
+	config  config.Config
+	toaster *notify.Toaster
+	win     fyne.Window
+
+	statusVM *viewmodel.Status
 }
 
 // New builds an App from the given configuration and API client.
-func New(app fyne.App, cfg config.Config, c client.GoScanClient) *App {
-	return &App{
-		app:    app,
-		client: c,
-		config: cfg,
-	}
+func New(app fyne.App, cfg config.Config, c *client.Client) *App {
+	return &App{app: app, client: c, config: cfg}
 }
 
 // Run builds the main window and starts the event loop.
 func (a *App) Run() {
-	winMain := a.app.NewWindow("TabContainer Widget")
+	a.win = a.app.NewWindow("GoScan UI")
+	a.toaster = notify.NewToaster(a.win)
+	a.statusVM = viewmodel.NewStatus(a.client)
 
-	manager := manage.New(a.app, a.client, winMain)
+	manager := manage.New(a.app, a.client, a.win)
 	itemsUI := items.New(a.app, a.client)
 
-	tabs := container.NewAppTabs(
-		container.NewTabItem("Status", a.buildStatus()),
-		container.NewTabItem("Documents", itemsUI.BuildDocumentsTab()),
-		container.NewTabItem("Types", manager.BuildTypesTab()),
-	)
-
-	tabs.SetTabLocation(container.TabLocationLeading)
-
-	winMain.SetOnDropped(func(p fyne.Position, u []fyne.URI) {
-		manager.AddDocumentTypeWindow(u)
-	})
-	winMain.SetContent(tabs)
-	winMain.ShowAndRun()
-}
-
-func (a *App) buildStatus() fyne.CanvasObject {
-	statusIcon := widget.NewIcon(theme.ConfirmIcon())
-	statusMessage := widget.NewLabel("Successfully connected.")
-
-	if err := a.client.Ping(); err != nil {
-		var se *client.StatusError
-		if errors.As(err, &se) {
-			statusIcon = widget.NewIcon(theme.WarningIcon())
-			statusMessage = widget.NewLabel(se.Error())
-		} else {
-			statusIcon = widget.NewIcon(theme.CancelIcon())
-			statusMessage = widget.NewLabel("Failed to connect")
-		}
+	panes := []fyne.CanvasObject{
+		a.buildStatusPane(),
+		itemsUI.BuildDocumentsTab(),
+		manager.BuildTypesTab(),
+		a.buildSettingsPane(),
 	}
 
-	return container.NewPadded(statusIcon, statusMessage)
+	content := container.NewMax(panes[0])
+
+	selectPane := func(idx int) {
+		content.Objects[0] = panes[idx]
+		content.Refresh()
+	}
+
+	sidebar := a.buildSidebar(selectPane)
+	toolbar := a.buildToolbar()
+	statusBar := a.buildStatusBar()
+
+	root := container.NewBorder(toolbar, statusBar, sidebar, nil, content)
+
+	a.win.SetContent(root)
+	a.win.Resize(fyne.NewSize(1100, 700))
+
+	a.statusVM.Refresh()
+	go a.pollStatus()
+
+	a.win.ShowAndRun()
+}
+
+func (a *App) pollStatus() {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		a.statusVM.Refresh()
+	}
+}
+
+func (a *App) buildSidebar(onSelect func(int)) fyne.CanvasObject {
+	nav := []struct {
+		title string
+		icon  fyne.Resource
+	}{
+		{"Status", theme.HomeIcon()},
+		{"Documents", theme.DocumentIcon()},
+		{"Types", theme.ListIcon()},
+		{"Settings", theme.SettingsIcon()},
+	}
+
+	var buttons []fyne.CanvasObject
+	for i, n := range nav {
+		idx := i
+		btn := widget.NewButtonWithIcon(n.title, n.icon, func() {
+			onSelect(idx)
+		})
+		btn.Alignment = widget.ButtonAlignLeading
+		btn.Importance = widget.LowImportance
+		buttons = append(buttons, btn)
+	}
+
+	return container.NewVBox(buttons...)
+}
+
+func (a *App) buildToolbar() fyne.CanvasObject {
+	title := widget.NewLabelWithStyle("GoScan UI", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	refresh := widget.NewButtonWithIcon("Refresh", theme.ViewRefreshIcon(), func() {
+		a.statusVM.Refresh()
+	})
+
+	return container.NewBorder(nil, nil, title, refresh)
+}
+
+func (a *App) buildStatusBar() fyne.CanvasObject {
+	dot := canvas.NewCircle(color.RGBA{G: 200, A: 255})
+	dot.Resize(fyne.NewSize(12, 12))
+
+	message := widget.NewLabelWithData(a.statusVM.Message)
+	lastCheck := widget.NewLabelWithData(a.statusVM.LastCheck)
+
+	a.statusVM.Connected.AddListener(binding.NewDataListener(func() {
+		connected, _ := a.statusVM.Connected.Get()
+		if connected {
+			dot.FillColor = color.RGBA{G: 200, A: 255}
+		} else {
+			dot.FillColor = color.RGBA{R: 200, A: 255}
+		}
+		dot.Refresh()
+	}))
+
+	left := container.NewHBox(dot, message)
+	return container.NewBorder(nil, nil, left, lastCheck)
 }
