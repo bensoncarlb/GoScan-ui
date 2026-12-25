@@ -52,19 +52,41 @@ func (a *App) Run() {
 		a.buildSettingsPane(),
 	}
 
-	content := container.NewMax(panes[0])
-
-	selectPane := func(idx int) {
-		content.Objects[0] = panes[idx]
-		content.Refresh()
+	refreshFns := []func(){
+		a.statusVM.Refresh,
+		itemsUI.Refresh,
+		manager.Refresh,
+		nil, // settings
 	}
 
+	content := container.NewStack(panes...)
+
+	currentIdx := 0
+	selectPane := func(idx int) {
+		currentIdx = idx
+		for i, p := range panes {
+			if i == idx {
+				p.Show()
+			} else {
+				p.Hide()
+			}
+		}
+	}
+	selectPane(0)
+
 	sidebar := a.buildSidebar(selectPane)
-	toolbar := a.buildToolbar()
+	toolbar := a.buildToolbar(func() {
+		if currentIdx < len(refreshFns) && refreshFns[currentIdx] != nil {
+			refreshFns[currentIdx]()
+		}
+	})
 	statusBar := a.buildStatusBar()
 
 	root := container.NewBorder(toolbar, statusBar, sidebar, nil, content)
 
+	a.win.SetOnDropped(func(p fyne.Position, u []fyne.URI) {
+		manager.AddDocumentTypeWindow(u)
+	})
 	a.win.SetContent(root)
 	a.win.Resize(fyne.NewSize(1100, 700))
 
@@ -107,13 +129,11 @@ func (a *App) buildSidebar(onSelect func(int)) fyne.CanvasObject {
 	return container.NewVBox(buttons...)
 }
 
-func (a *App) buildToolbar() fyne.CanvasObject {
+func (a *App) buildToolbar(refresh func()) fyne.CanvasObject {
 	title := widget.NewLabelWithStyle("GoScan UI", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	refresh := widget.NewButtonWithIcon("Refresh", theme.ViewRefreshIcon(), func() {
-		a.statusVM.Refresh()
-	})
+	btn := widget.NewButtonWithIcon("Refresh", theme.ViewRefreshIcon(), refresh)
 
-	return container.NewBorder(nil, nil, title, refresh)
+	return container.NewBorder(nil, nil, title, btn)
 }
 
 func (a *App) buildStatusBar() fyne.CanvasObject {
